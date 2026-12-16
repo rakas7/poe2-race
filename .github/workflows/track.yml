@@ -1,45 +1,46 @@
 name: Track ladder
 
+# One run keeps snapshotting every 10 minutes for ~5h40m, then starts the next
+# run itself. The schedule is only a backup in case the chain ever breaks.
 on:
+  workflow_dispatch:
   schedule:
-    - cron: '*/10 * * * *'   # every 10 minutes (GitHub may run it a few minutes late)
-  workflow_dispatch:          # lets you run it by hand from the Actions tab
+    - cron: '17 */3 * * *'
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
 
 concurrency:
   group: ladder-tracker
   cancel-in-progress: false
 
 jobs:
-  snapshot:
+  snapshot-loop:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch ladder snapshot
-        run: node scripts/fetch-ladder.mjs
-
-      - name: Save history to the repository
+      - name: Snapshot every 10 minutes
         run: |
           git config user.name "ladder-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          if ! git diff --cached --quiet; then
-            git commit -m "Ladder snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
-            git pull --rebase --quiet
-            git push
-          fi
+          STOP=$(( $(date +%s) + 340*60 ))
+          while :; do
+            node scripts/fetch-ladder.mjs || true
+            git add data/
+            if ! git diff --cached --quiet; then
+              git commit -qm "Ladder snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+              for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+            fi
+            now=$(date +%s); next=$(( (now / 600 + 1) * 600 ))
+            [ "$next" -ge "$STOP" ] && break
+            sleep $(( next - now ))
+          done
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: .
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run track.yml --ref main --repo "$GITHUB_REPOSITORY"

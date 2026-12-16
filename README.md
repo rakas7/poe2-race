@@ -4,7 +4,8 @@ A self-updating website that tracks the top 10 of the Path of Exile 2
 **HC SSF Conquerors of Wraeclast** ladder on the race to level 100.
 
 - `scripts/fetch-ladder.mjs` grabs the official ladder and appends a snapshot to `data/history.json`.
-- `.github/workflows/track.yml` runs it every 10 minutes, commits the data and republishes the site on GitHub Pages.
+- `.github/workflows/track.yml` keeps one job running that snapshots every 10 minutes (~5h40m per run, then it starts the next run itself; a 3-hourly schedule is a backup).
+- `.github/workflows/deploy.yml` publishes the page to GitHub Pages when `index.html` changes. The page reads the data live from the repository.
 - `index.html` is the site: standings, exp gained per 10 min, exp/hour, ETA to 100 and a chart.
 
 ## Setup (about 5 minutes)
