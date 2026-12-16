@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PoE 2 HC SSF race to 100</title>
+<meta name="claude:search" content="A live race tracker for the Path of Exile 2 Hardcore SSF ladder that follows the top ten characters' experience on their way to level 100. It polls the official ladder every 10 minutes and shows experience gained per interval, experience per hour, level progress and an estimated time to level 100. A dark gothic leaderboard with an experience-over-time line chart and a sortable standings table, similar to a racing livestream overlay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0f0d0b;--panel:#18140f;--ink:#ece3cf;--mute:#a0947d;--line:#2c251d;--ember:#e5682f;--gold:#d2ad62;--blood:#c2362b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Cinzel,Georgia,serif;font-weight:700;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:#231c15;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.go{background:var(--ember);border-color:var(--ember);color:#1a0d05;font-weight:600}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:linear-gradient(180deg,#2a120a 0%,var(--bg) 100%);border-bottom:1px solid var(--line);padding:28px 0 22px}
+.top{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
+h1{font-size:clamp(30px,5vw,48px);color:var(--ink)}
+.sub{color:var(--mute);margin-top:8px;font-size:15px}
+.status{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;color:var(--mute);background:#140f0b}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}.dot.on{background:#5fbf6b;box-shadow:0 0 8px #5fbf6b}.dot.err{background:var(--blood)}
+#note{margin-top:14px;font-size:14px;color:var(--mute)}#note:empty{display:none}
+#note.bad{color:#f08a7f}
+</style>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Race to level 100</h1>
+    <div class="sub">HC SSF Conquerors of Wraeclast · top 10 by experience · snapshot every 10 minutes</div>
+   </div>
+   <div class="status">
+    <span class="pill"><span class="dot" id="dot"></span><span id="stat">Loading…</span></span>
+    <span class="pill" id="next">—</span>
+    
+   </div>
+  </div>
+  <div id="note"></div>
+ </div>
+</header>
+
+<style>
+.lead{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.lead>div{background:var(--bg);padding:18px 20px}
+.k{font-size:13px;color:var(--mute)}
+.v{font-family:Cinzel,Georgia,serif;font-size:clamp(24px,3.4vw,34px);font-weight:700;line-height:1.15;margin-top:4px;overflow-wrap:anywhere}
+.v small{font-family:Inter,sans-serif;font-size:14px;font-weight:500;color:var(--mute);display:block;margin-top:2px}
+.v.em{color:var(--ember)}
+</style>
+<section class="lead" id="lead"></section>
+
+<style>
+.chartwrap{padding:24px 0 8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.ctl h2{font-size:22px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--mute);min-height:40px;padding:0 12px}
+.seg button[aria-pressed=true]{background:#2a2018;color:var(--ink)}
+#chart{width:100%;height:clamp(300px,46vh,480px);display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+#tip{position:fixed;pointer-events:none;background:#0b0907;border:1px solid var(--gold);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.45;display:none;z-index:5;max-width:280px}
+.hint{font-size:13px;color:var(--mute);margin-top:8px}
+</style>
+<section class="wrap chartwrap">
+ <div class="ctl">
+  <h2>Experience over time</h2>
+  <div class="seg" id="range" role="group" aria-label="Chart range">
+   <button data-h="3">3h</button><button data-h="12" aria-pressed="true">12h</button><button data-h="48">48h</button><button data-h="0">All</button>
+  </div>
+ </div>
+ <svg id="chart" role="img" aria-label="Experience over time for the top 10"></svg>
+ <div class="hint">Click a row below to highlight that character. Dashed lines mark the experience needed for each level.</div>
+ <div id="tip"></div>
+</section>
+
+<style>
+.tblwrap{padding:20px 0 12px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th{font-size:13px;font-weight:500;color:var(--mute);text-align:right;padding:10px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:#17120d}tbody tr.sel{background:#22160e}
+.nm{font-weight:600}.ac{font-size:13px;color:var(--mute)}.ac a{color:var(--gold);text-decoration:none}.ac a:hover{text-decoration:underline}
+.bar{height:6px;background:#2b241c;border-radius:3px;margin-top:6px;width:110px;margin-left:auto}.bar i{display:block;height:100%;border-radius:3px;background:var(--gold)}
+.up{color:#7fd18a}.flat{color:var(--mute)}
+.rip{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--blood);border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:2px}
+.rk{font-family:Cinzel,serif;font-weight:700;color:var(--gold);width:2.5em}
+.opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.opts label{display:inline-flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);min-height:44px}
+.opts select{font:inherit;font-size:16px;background:#231c15;color:var(--ink);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--ember)}
+</style>
+<section class="wrap tblwrap">
+ <div class="opts">
+  <h2 style="font-size:22px">Standings</h2>
+  <div style="display:flex;gap:16px;flex-wrap:wrap">
+   <label>Pace from last <select id="win"><option value="1">1 hour</option><option value="3" selected>3 hours</option><option value="6">6 hours</option><option value="24">24 hours</option></select></label>
+   <label><input type="checkbox" id="dead"> Include dead characters</label>
+  </div>
+ </div>
+ <div class="scroll">
+ <table class="stack">
+  <thead><tr><th>#</th><th>Character</th><th>Level</th><th>Experience</th><th>Last 10 min</th><th>Exp / hour</th><th>To level 100</th><th>ETA at this pace</th></tr></thead>
+  <tbody id="rows"></tbody>
+ </table>
+ </div>
+ <div class="hint" id="foot"></div>
+</section>
+
+<style>
+footer{border-top:1px solid var(--line);margin-top:24px;padding:20px 0 40px;color:var(--mute);font-size:14px}
+footer details{margin-top:10px}footer summary{cursor:pointer;color:var(--ink);min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;background:#120e0a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+footer a{color:var(--gold)}
+footer code{overflow-wrap:anywhere}
+</style>
+<footer>
+ <div class="wrap">
+  <div>Source: the official <a href="https://pathofexile2.com/ladder/HC%2520SSF%2520Conquerors%2520of%2520Wraeclast">pathofexile2.com ladder</a> (top 40 stored per snapshot). Snapshots are taken by a GitHub Actions job every 10 minutes; this page checks for new ones every minute. Level 100 needs 4,250,334,444 total experience. Pace and ETA assume the character keeps the same experience rate.</div>
+ </div>
+</footer>
+
+<script>
+{
+const LADDER_PAGE='https://pathofexile2.com/internal-api/content/game-ladder/id/HC%2520SSF%2520Conquerors%2520of%2520Wraeclast';
+const EVERY=10*60*1000;
+const XP={90:1934009687,91:2094900291,92:2268549086,93:2455921256,94:2658074992,95:2876116901,96:3111280300,97:3364828162,98:3638186694,99:3932818530,100:4250334444};
+const ASC={Witch1:'Infernalist',Witch2:'Blood Mage',Witch3:'Lich',Sorceress1:'Stormweaver',Sorceress2:'Chronomancer',Sorceress3:'Disciple of Varashta',Monk1:'Invoker',Monk2:'Acolyte of Chayula',Warrior1:'Titan',Warrior2:'Warbringer',Warrior3:'Smith of Kitava',Mercenary1:'Tactician',Mercenary2:'Witchhunter',Mercenary3:'Gemling Legionnaire',Ranger1:'Deadeye',Ranger3:'Pathfinder',Huntress1:'Amazon',Huntress3:'Ritualist',Druid1:'Oracle',Druid2:'Shaman'};
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let H={chars:{},snaps:[]}, sel=null, rangeH=12, ST=null;
+
+/* ---------- maths ---------- */
+const fmt=n=>n.toLocaleString('en-US');
+const big=n=>{const a=Math.abs(n);return a>=1e9?(n/1e9).toFixed(2)+'B':a>=1e6?(n/1e6).toFixed(1)+'M':a>=1e3?(n/1e3).toFixed(0)+'K':String(Math.round(n))};
+const dur=h=>{if(!isFinite(h)||h<=0)return '—';const m=Math.round(h*60);const d=Math.floor(m/1440),hh=Math.floor(m%1440/60),mm=m%60;return d?`${d}d ${hh}h`:hh?`${hh}h ${mm}m`:`${mm}m`};
+const clock=t=>new Date(t).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'});
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.floor(m/60)+'h '+(m%60)+'m ago'};
+function lvlPct(l,x){ if(l>=100)return 1; const a=XP[l],b=XP[l+1]; return a&&b?Math.max(0,Math.min(1,(x-a)/(b-a))):null }
+function find(s,id){return s.r.find(x=>x[0]===id)}
+function pace(id,hours){
+  const S=H.snaps, last=S[S.length-1], cur=find(last,id); if(!cur)return null;
+  const from=last.t-hours*3600e3-60e3;
+  for(const s of S){ if(s.t<from)continue; if(last.t-s.t<9*60e3)break; const o=find(s,id); if(o) return (cur[3]-o[3])/((last.t-s.t)/3600e3); }
+  return null;
+}
+
+/* ---------- render ---------- */
+function top10(){
+  const last=H.snaps[H.snaps.length-1]; if(!last)return [];
+  const showDead=$('dead').checked;
+  return last.r.filter(x=>showDead||!x[4]).sort((a,b)=>b[3]-a[3]).slice(0,10);
+}
+function render(){
+  const S=H.snaps; if(!S.length)return;
+  const last=S[S.length-1], prev=S.length>1?S[S.length-2]:null, win=+$('win').value;
+  const T=top10(); if(!sel||!T.some(x=>x[0]===sel)) sel=T[0]?.[0];
+  const rows=T.map((x,i)=>{
+    const [id,rank,lvl,xp,dead]=x, c=H.chars[id]||['?','','',''];
+    const p=prev&&find(prev,id), d10=p?xp-p[3]:null, ph=pace(id,win), rem=Math.max(0,XP[100]-xp);
+    const eta=ph>0?rem/ph:Infinity, pct=lvlPct(lvl,xp);
+    return {id,rank,lvl,xp,dead,c,d10,ph,rem,eta,pct,i};
+  });
+  // leader strip
+  const L=rows[0], fast=rows.filter(r=>r.ph>0&&!r.dead).sort((a,b)=>a.eta-b.eta)[0], hot=rows.filter(r=>r.ph>0).sort((a,b)=>b.ph-a.ph)[0];
+  $('lead').innerHTML=[
+    ['Leader',L?`${esc(L.c[0])}<small>Level ${L.lvl} · ${(L.pct*100||0).toFixed(1)}% into the level</small>`:'—',''],
+    ['Leader still needs',L?`${big(L.rem)}<small>${(L.xp/XP[100]*100).toFixed(2)}% of the way to 100</small>`:'—','em'],
+    ['Projected first to 100',fast?`${esc(fast.c[0])}<small>in ${dur(fast.eta)} · ${clock(Date.now()+fast.eta*3600e3)}</small>`:`—<small>needs two snapshots at least 10 min apart</small>`,''],
+    ['Fastest right now',hot?`${big(hot.ph)}/h<small>${esc(hot.c[0])}</small>`:'—<small>waiting for more snapshots</small>','']
+  ].map(([k,v,cl])=>`<div><div class="k">${k}</div><div class="v ${cl}">${v}</div></div>`).join('');
+  // table
+  $('rows').innerHTML=rows.map(r=>{
+    const asc=ASC[r.c[1]]||r.c[1].replace(/\d+$/,'');
+    const tw=r.c[3]?` · <a href="https://www.twitch.tv/${encodeURIComponent(r.c[3])}" onclick="event.stopPropagation()">twitch</a>`:'';
+    const d=r.d10==null?'<span class="flat">—</span>':r.d10>0?`<span class="up">+${big(r.d10)}</span>`:`<span class="flat">${r.d10===0?'0':big(r.d10)}</span>`;
+    return `<tr data-id="${esc(r.id)}" class="${r.id===sel?'sel':''}"><td class="rk">${r.rank}</td>
+<td><div class="nm">${esc(r.c[0])}${r.dead?'<span class="rip">RIP</span>':''}</div><div class="ac">${esc(asc)} · ${esc(r.c[2])}${tw}</div></td>
+<td>${r.lvl}${r.pct!=null?`<div class="bar" title="${(r.pct*100).toFixed(1)}%"><i style="width:${(r.pct*100).toFixed(1)}%"></i></div>`:''}</td>
+<td>${fmt(r.xp)}</td><td>${d}</td><td>${r.ph==null?'<span class="flat">—</span>':big(r.ph)}</td>
+<td>${r.lvl>=100?'<b style="color:var(--gold)">Level 100</b>':big(r.rem)}</td>
+<td>${r.lvl>=100||r.dead?'—':r.ph>0?`${dur(r.eta)}<div class="ac">${clock(Date.now()+r.eta*3600e3)}</div>`:'—'}</td></tr>`;
+  }).join('');
+  $('foot').textContent=`${S.length} snapshot${S.length>1?'s':''} stored · latest ${new Date(last.t).toLocaleString()} (${ago(last.t)}). “Last 10 min” compares with the previous snapshot.`;
+  draw(); setStatus();
+}
+
+/* ---------- chart ---------- */
+const svg=$('chart'), tip=$('tip');
+function draw(){
+  const W=svg.clientWidth,Hh=svg.clientHeight; if(!W)return;
+  svg.setAttribute('viewBox',`0 0 ${W} ${Hh}`);
+  const T=top10().map(x=>x[0]); const all=H.snaps; if(!all.length){svg.innerHTML='';return}
+  const tEnd=all[all.length-1].t, tStart=rangeH?tEnd-rangeH*3600e3:all[0].t;
+  const S=all.filter(s=>s.t>=tStart);
+  const series=T.map(id=>({id,pts:S.map(s=>{const x=find(s,id);return x?[s.t,x[3]]:null}).filter(Boolean)}));
+  let lo=Infinity,hi=-Infinity; for(const s of series)for(const p of s.pts){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
+  const pad=(hi-lo)*0.08||5e7; lo-=pad; hi+=pad;
+  const nameW=Math.min(170,W*0.28), m={l:58,r:nameW,t:16,b:30};
+  const t0=S[0].t, t1=Math.max(tEnd,t0+600e3);
+  const X=t=>m.l+(t-t0)/(t1-t0)*(W-m.l-m.r), Y=v=>m.t+(1-(v-lo)/(hi-lo))*(Hh-m.t-m.b);
+  let g='';
+  // grid + y ticks
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Y(v);g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="#2c251d"/><text x="${m.l-8}" y="${y+4}" text-anchor="end" fill="#a0947d" font-size="12">${big(v)}</text>`}
+  // level thresholds
+  for(const l of [95,96,97,98,99,100]){const v=XP[l];if(v<lo||v>hi)continue;const y=Y(v);g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="${l===100?'#e5682f':'#d2ad62'}" stroke-dasharray="5 5" opacity=".7"/><text x="${m.l+6}" y="${y-5}" fill="${l===100?'#e5682f':'#d2ad62'}" font-size="12">Level ${l}</text>`}
+  // x ticks
+  const nt=Math.max(2,Math.min(6,Math.floor((W-m.l-m.r)/110)));
+  for(let i=0;i<=nt;i++){const t=t0+(t1-t0)*i/nt;g+=`<text x="${X(t)}" y="${Hh-8}" text-anchor="middle" fill="#a0947d" font-size="12">${new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>`}
+  // lines: others first, selected last
+  const ord=[...series].sort((a,b)=>(a.id===sel)-(b.id===sel));
+  for(const s of ord){ if(!s.pts.length)continue; const on=s.id===sel;
+    const d=s.pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+    const col=on?'#e5682f':'#8d8169';
+    g+=`<path d="${d}" fill="none" stroke="${col}" stroke-width="${on?3:1.6}" opacity="${on?1:.6}" stroke-linejoin="round"/>`;
+    const lp=s.pts[s.pts.length-1]; g+=`<circle cx="${X(lp[0])}" cy="${Y(lp[1])}" r="${on?5:3.5}" fill="${col}" stroke="#18140f" stroke-width="2"/>`;
+  }
+  // end labels with collision nudging
+  const labs=series.filter(s=>s.pts.length).map(s=>({id:s.id,y:Y(s.pts[s.pts.length-1][1]),n:H.chars[s.id]?.[0]||'?'})).sort((a,b)=>a.y-b.y);
+  for(let i=1;i<labs.length;i++) if(labs[i].y-labs[i-1].y<14) labs[i].y=labs[i-1].y+14;
+  const over=labs.length?labs[labs.length-1].y-(Hh-m.b):0; if(over>0)labs.forEach(l=>l.y-=over);
+  const maxCh=Math.max(6,Math.floor((nameW-14)/7));
+  for(const l of labs){const on=l.id===sel;const n=l.n.length>maxCh?l.n.slice(0,maxCh-1)+'…':l.n;g+=`<text x="${W-m.r+10}" y="${l.y+4}" fill="${on?'#ece3cf':'#a0947d'}" font-size="12" font-weight="${on?600:400}">${esc(n)}</text>`}
+  g+=`<line id="xh" y1="${m.t}" y2="${Hh-m.b}" stroke="#d2ad62" opacity="0" />`;
+  svg.innerHTML=g;
+  svg._m={S,X,t0,t1,m,W,T};
+}
+svg.addEventListener('mousemove',e=>{
+  const k=svg._m; if(!k||!k.S.length)return; const r=svg.getBoundingClientRect(); const x=e.clientX-r.left;
+  const t=k.t0+(x-k.m.l)/(k.W-k.m.l-k.m.r)*(k.t1-k.t0);
+  let s=k.S[0]; for(const q of k.S) if(Math.abs(q.t-t)<Math.abs(s.t-t)) s=q;
+  const xh=svg.querySelector('#xh'); if(xh){xh.setAttribute('x1',k.X(s.t));xh.setAttribute('x2',k.X(s.t));xh.setAttribute('opacity',.6)}
+  const list=k.T.map(id=>{const v=find(s,id);return v?[id,v]:null}).filter(Boolean).sort((a,b)=>b[1][3]-a[1][3]);
+  tip.innerHTML=`<b>${esc(new Date(s.t).toLocaleString())}</b><br>`+list.map(([id,v])=>`<span style="color:${id===sel?'#e5682f':'#ece3cf'}">${esc(H.chars[id]?.[0]||'?')}</span> · L${v[2]} · ${big(v[3])}`).join('<br>');
+  tip.style.display='block';
+  const tx=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8); tip.style.left=tx+'px'; tip.style.top=Math.max(8,e.clientY-tip.offsetHeight-12)+'px';
+});
+svg.addEventListener('mouseleave',()=>{tip.style.display='none';const xh=svg.querySelector('#xh');if(xh)xh.setAttribute('opacity',0)});
+const ro=new ResizeObserver(draw); ro.observe(svg);
+
+/* ---------- status & loading ---------- */
+function note(t,bad){$('note').textContent=t||'';$('note').className=bad?'bad':''}
+function setStatus(){
+  const dot=$('dot'), last=H.snaps[H.snaps.length-1];
+  const stale=last&&Date.now()-last.t>45*60e3;
+  if(ST&&!ST.ok){dot.className='dot err';$('stat').textContent='Last fetch failed';note('The last automatic fetch ('+ago(ST.lastAttempt)+') failed: '+ST.error+' It retries every 10 minutes.',true)}
+  else if(stale){dot.className='dot err';$('stat').textContent='No new data';note('No snapshot for '+ago(last.t).replace(' ago','')+'. Check the Actions tab of the repository: scheduled runs may be paused or failing.',true)}
+  else{dot.className='dot on';$('stat').textContent='Tracking live';note('')}
+}
+setInterval(()=>{const l=H.snaps[H.snaps.length-1];if(!l){$('next').textContent='—';return}
+  const s=Math.round((l.t+EVERY-Date.now())/1000);
+  $('next').textContent=s>0?`Next snapshot in ~${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`:'Next snapshot due now';},1000);
+
+async function load(){
+  try{
+    const [h,st]=await Promise.all([
+      fetch('data/history.json?'+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}),
+      fetch('data/status.json?'+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+    ]);
+    if(!h.snaps?.length) throw new Error('history is empty');
+    const grew=h.snaps.length!==H.snaps.length; H=h; ST=st; if(grew) render(); else setStatus();
+  }catch(e){ $('dot').className='dot err'; $('stat').textContent='Could not load data'; note('Could not load data/history.json: '+e.message,true); }
+}
+
+$('range').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;rangeH=+b.dataset.h;for(const x of $('range').children)x.setAttribute('aria-pressed',x===b);draw()});
+$('rows').addEventListener('click',e=>{const tr=e.target.closest('tr');if(!tr)return;sel=tr.dataset.id;render()});
+$('win').addEventListener('change',render); $('dead').addEventListener('change',render);
+load(); setInterval(load,60e3);
+
+}
+</script>
+</body>
+</html>
